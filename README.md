@@ -1,87 +1,136 @@
 # AI Resume Optimizer
 
-A beginner-friendly React + FastAPI application that compares a resume with a job description and reports an estimated keyword-match score.
+Compare a resume with a job description and see which words the resume covers.
 
-## Features
-- Upload a PDF, DOCX or TXT resume
-- Paste a job description
-- View an estimated keyword match score
-- View matched and missing keywords
-- React frontend and FastAPI REST backend
+FastAPI backend, Vite + React + TypeScript frontend. Everything runs on your own machine: no
+account, no paid API, no API key, no model calls. The resume is parsed locally (PDF through pypdf,
+DOCX through the standard library) and the analysis is plain text processing.
 
-> Status: the backend tests pass and the frontend builds. The full flow (upload, analyze, results) was checked against a running backend with the API.
+**[What the score is, and is not](#what-the-score-is-and-is-not)** — read this before trusting a
+number.
 
-> This is a newly written starter implementation, not a recovered copy of any previous source code. The score is a simple keyword-overlap estimate, not a validated ATS score.
+## What it does
 
-## JD-frequency weighting (API)
-The backend now returns an additional `weighted_keyword_score`. Each filtered job-description token gets a weight equal to its frequency in the JD. For example, JD `Python Python Python React` and resume `Python` gives 75% weighted coverage and 50% unique-keyword overlap.
+- Upload a **PDF**, **DOCX** or **TXT** resume, or paste the text.
+- Paste the job description.
+- Get back:
+  - **Weighted keyword overlap** — the share of the job description's keyword mentions that also
+    appear in the resume. A word repeated in the job description weighs more.
+  - **Distinct keyword overlap** — the share of different job keywords that appear at all.
+  - **Matched and missing keywords**, with the number of times each appears in the job description.
+  - **Two-word phrases** from the job description that do, and do not, appear side by side in the
+    resume.
+  - **Sections found in the resume** (Summary, Experience, Education, Skills, Projects,
+    Certifications, …) with word counts and how many job keywords fall inside each.
+  - **Plain checks**: email present, phone present, GitHub/LinkedIn link, length, bullet points,
+    dates, keyword coverage.
+  - What was actually read from the file: word count, detected email, phone and links.
 
-The existing `ats_score` field and main frontend score keep the original unique-keyword overlap, so existing callers are unchanged. The results UI also shows the weighted JD score with a short explanation. Repeated resume words give no extra credit. Repetition in a JD is a crude proxy, not evidence that a skill is essential, and neither score predicts hiring or a real ATS ranking.
+## What the score is and is not
 
-Responses also include `keyword_weights` (top 50 terms), `total_job_keyword_weight` and `matched_keyword_weight`. Totals and scores include every filtered JD term, even when displayed lists are capped. Tokens remain case-insensitive single words, without semantic matching. A small fixed alias map unifies unambiguous technical spellings only (see Alias normalization below); it is not synonym detection.
+- It is **word overlap between two documents**.
+- It is **not an ATS score**. Real applicant tracking systems differ, and none of them publish a
+  score you can reproduce at home.
+- It does **not** predict whether you get an interview or a job.
+- Matching is literal, after lowercasing and a short fixed list of spelling variants
+  (`nodejs` → `node.js`, `k8s` → `kubernetes`, `golang` → `go`, and a few more in
+  `backend/app/text.py`). There is **no synonym or semantic matching**: "ML" and "machine
+  learning" are different strings, and "java" and "javascript" stay distinct on purpose.
+- Repetition in a job description raises a word's weight. That is a crude stand-in for importance,
+  not evidence that the skill is required.
+- Adding keywords you cannot back up does not make a better resume. Use the missing list to decide
+  what is genuinely missing, not to pad.
 
-Backend tests include frequency weighting, boundaries and synthetic readable/empty-text PDF fixtures. No personal resume data is used in tests.
+## Project layout
 
-## Two-word phrases (API)
-The response also includes `matched_phrases` and `missing_phrases`: adjacent two-word combinations from the job description where both words pass the keyword filter (so "machine learning" is checked as a phrase, while "knowledge of python" produces none). A phrase counts as matched only when the same two words appear next to each other, in the same order, in the resume. This is crude adjacency, not NLP phrase extraction: sentence boundaries are ignored, and pairs like "team player" can be ordinary wording rather than a required skill. `total_job_phrases` and `total_matched_phrases` count every phrase even though the lists are capped at 50. The results UI shows both phrase lists with this caveat.
-
-## Alias normalization
-A small fixed map (`TOKEN_ALIASES` in `backend/main.py`) unifies unambiguous technical spellings before matching, so "NodeJS" and "node.js" count as the same skill. Covered variants: `nodejs`, `reactjs`, `vuejs`, `nextjs`, `expressjs`, `nestjs` (to their dotted forms), `csharp` (to `c#`), `dotnet` (to `net`), `postgres` (to `postgresql`), `k8s` (to `kubernetes`) and `golang` (to `go`). Variants of one term merge into a single weight in the JD counts. This is only the fixed list above - not semantic matching, so near-terms like "java" and "javascript" stay distinct.
-
-## DOCX resumes
-`.docx` files are parsed with the Python standard library only (zipfile + XML), no extra dependency. The extractor reads paragraph text from the main document body: headers, footers, footnotes and comments are not included, and formatting, tables layout and images are ignored. Word's older binary `.doc` format is not supported - save it as `.docx` or PDF first.
-
-## Requirements
-- Python 3.10+
-- Node.js 18+
-
-## Run the backend
-Windows PowerShell:
-```powershell
-cd backend
-py -3.11 -m venv venv
-venv\Scripts\python.exe -m pip install -r requirements.txt
-venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
+```
+backend/
+  app/
+    main.py       FastAPI app and routes
+    extract.py    PDF / DOCX / TXT text extraction
+    text.py       tokenising, stop words, spelling aliases
+    analysis.py   section detection, keyword overlap, checks
+    schemas.py    response models
+  main.py         entry point (uvicorn main:app)
+  tests/          pytest suite, with real PDF and DOCX fixtures
+frontend/
+  src/
+    App.tsx       form, state, results layout
+    api.ts        typed calls to the backend
+    components/   score, keyword lists, sections, checks, phrases, facts
+    styles.css    plain light styling, responsive down to phone width
+  src/*.test.tsx  vitest + Testing Library
 ```
 
-macOS/Linux:
+## Run it
+
+Requirements: Python 3.10+ and Node 18+.
+
+Backend, in one terminal:
+
 ```bash
 cd backend
 python3 -m venv venv
-source venv/bin/activate
+source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
-## Run the frontend
-Open a second terminal:
+Health check: <http://127.0.0.1:8000/api/health>. Interactive API docs: <http://127.0.0.1:8000/docs>.
+
+Frontend, in a second terminal:
+
 ```bash
 cd frontend
 npm install
-npm start
-```
-The React app runs on http://localhost:3000 and calls the API at http://localhost:8000.
-
-## Configuration
-- `REACT_APP_API_URL` (frontend): API address, default `http://localhost:8000`. See `frontend/.env.example`.
-- `CORS_ORIGINS` (backend): comma-separated allowed origins, default `http://localhost:3000,http://127.0.0.1:3000`.
-
-## Run the tests
-Windows PowerShell:
-```powershell
-cd backend
-venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
-venv\Scripts\python.exe -m pytest -q
+npm run dev
 ```
 
-macOS/Linux:
+Open <http://localhost:5173>. The dev server proxies `/api` to `http://127.0.0.1:8000`, so no
+backend URL has to be configured. To point the frontend at a different backend, set
+`VITE_API_BASE` (build time) or `VITE_PROXY_TARGET` (dev proxy).
+
+## API
+
+| Method | Path | Body |
+| --- | --- | --- |
+| GET | `/api/health` | – |
+| POST | `/api/analyze` | multipart: `resume` (file), `job_description` (text) |
+| POST | `/api/analyze-text` | JSON: `{ "resume_text": "...", "job_description": "..." }` |
+
+Errors are plain JSON `{"detail": "..."}` with a real status code: `400` for an empty or unusable
+job description, `413` for a file over 8 MB, `415` for an unsupported file type, `422` for a file
+that cannot be read as a resume (for example a scanned PDF with no text layer).
+
+## Tests
+
 ```bash
-cd backend
-python3 -m pip install -r requirements.txt -r requirements-dev.txt
-python3 -m pytest -q
+cd backend && python -m pytest -q      # 27 tests
+cd frontend && npm test                # 10 tests
+cd frontend && npm run typecheck       # tsc --noEmit
 ```
 
-## Notes
-- PDF text extraction uses `pypdf`; DOCX text extraction is standard-library only.
-- This starter does not store uploaded resumes.
-- Do not upload sensitive personal documents to any app unless you understand how they are processed.
+The backend tests build real files: a one-page PDF written byte by byte, a valid `.docx` zip, a
+scanned-style PDF with no text layer, and text files in UTF-8 and Windows-1252. No personal resume
+data is used.
+
+CI (`.github/workflows/ci.yml`) runs the backend tests and the frontend typecheck, tests and build
+on every push and pull request.
+
+## Known limits
+
+- **Scanned PDFs** have no text layer, so there is nothing to analyse. The app says so instead of
+  guessing. Export a text PDF or upload the DOCX.
+- **DOCX** text comes from paragraphs, headers and footers. Tables keep their text but lose layout;
+  text boxes are not read. The old binary `.doc` format is refused with a message to re-save it.
+- **Section detection** relies on the resume's own headings. An unusual heading may be missed, and
+  the text before the first heading is treated as the contact header.
+- **English-oriented** word lists. The stop-word list is small and English.
+- **No synonym matching**, by design, so a resume that says "Postgres" for "PostgreSQL" relies on
+  the alias list in `backend/app/text.py`.
+
+## History
+
+This repository was rebuilt from scratch in December 2026. The earlier version was a starter with a
+Create React App frontend; the rebuild replaced it with Vite + TypeScript, moved the backend into a
+package with real PDF/DOCX extraction and section detection, and added tests on both sides.
