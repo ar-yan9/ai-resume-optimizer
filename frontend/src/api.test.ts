@@ -39,6 +39,27 @@ describe('api', () => {
     expect(init.body).toBe(JSON.stringify({ resume_text: 'resume body', job_description: 'job body' }))
   })
 
+  it('sends JSON with a JSON content type so FastAPI can parse it', async () => {
+    const spy = mockFetch({ ok: true, status: 200, json: async () => sampleAnalysis })
+
+    await analyzeText('resume body', 'job body')
+
+    const [, init] = spy.mock.calls[0] as [string, RequestInit]
+    const headers = new Headers(init.headers)
+    expect(headers.get('Content-Type')).toBe('application/json')
+  })
+
+  it('leaves the content type unset for multipart uploads', async () => {
+    const spy = mockFetch({ ok: true, status: 200, json: async () => sampleAnalysis })
+    const file = new File(['resume text'], 'resume.txt', { type: 'text/plain' })
+
+    await analyzeFile(file, 'We need Python')
+
+    const [, init] = spy.mock.calls[0] as [string, RequestInit]
+    const headers = new Headers(init.headers)
+    expect(headers.get('Content-Type')).toBeNull()
+  })
+
   it('surfaces the server detail message', async () => {
     mockFetch({
       ok: false,
