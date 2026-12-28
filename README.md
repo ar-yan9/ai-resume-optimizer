@@ -1,10 +1,18 @@
 # AI Resume Optimizer
 
+**Demo (real run in Chrome, 19 s):** a resume file and a job description go in, and the analysis comes back: keyword overlap, matched and missing keywords, the resume sections found, and the two-word phrases.
+
+https://github.com/user-attachments/assets/9e18477e-cc0c-4b6d-918f-9e87fc4d33f3
+
 Compare a resume with a job description and see which words the resume covers.
 
 FastAPI backend, Vite + React + TypeScript frontend. Everything runs on your own machine: no
 account, no paid API, no API key, no model calls. The resume is parsed locally (PDF through pypdf,
 DOCX through the standard library) and the analysis is plain text processing.
+
+**Status:** complete for its stated scope: a local word-overlap analyser, not an ATS score.
+**Stack:** FastAPI + pypdf backend, React 18 + TypeScript + Vite frontend, pytest and vitest.
+**Tests:** 30 backend tests and 10 frontend tests. CI runs both jobs on Ubuntu, green on main.
 
 **[What the score is, and is not](#what-the-score-is-and-is-not)** — read this before trusting a
 number.
