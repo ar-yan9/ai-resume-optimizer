@@ -12,10 +12,15 @@ export class ApiError extends Error {
   }
 }
 
-async function post(path: string, body: BodyInit, signal?: AbortSignal): Promise<Analysis> {
+async function post(
+  path: string,
+  body: BodyInit,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+): Promise<Analysis> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}${path}`, { method: 'POST', body, signal })
+    response = await fetch(`${API_BASE}${path}`, { method: 'POST', body, signal, headers })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError('Could not reach the analysis server. Is the backend running on port 8000?', 0)
@@ -54,5 +59,6 @@ export function analyzeText(
     '/api/analyze-text',
     JSON.stringify({ resume_text: resumeText, job_description: jobDescription }),
     signal,
+    { 'Content-Type': 'application/json' },
   )
 }
